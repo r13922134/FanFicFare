@@ -336,7 +336,7 @@ class BaseOTWAdapter(BaseSiteAdapter):
                     workskin = workskin.replace('#workskin', '.userstuff')
                     self.story.extra_css = "/*start of AO3 workskin*/\n" + workskin + "\n/* end of AO3 workskin*/\n"
 
-    def set_story_metadata(self,soup):
+    def set_story_metadata(self,soup,series_entry=False):
         '''
         Shared between extractChapterUrlsAndMetadata() and
         get_series_from_page() because I thought there would be more
@@ -344,14 +344,15 @@ class BaseOTWAdapter(BaseSiteAdapter):
         Most are just differences in CSS selector, though.
         '''
 
-        ## storyId & url need to be set for get series
-        storytag = soup.select_one('li.share a, h4.heading a:first-child')
-        if storytag is not None:
-            storyhref = storytag['href']
-            self.story.setMetadata('storyId',storytag['href'].split('/')[2])
-            # normalized story URL.
-            self._setURL('https://' + self.getSiteDomain() + '/works/'+self.story.getMetadata('storyId'))
-            # logger.debug("Set story URL to (%s)"%self.url)
+        ## Work pages already have a work ID even if sharing is disabled.
+        ## Only series blurbs use their heading link to identify the work.
+        selector = 'h4.heading a:first-child[href]' if series_entry else 'li.share a[href]'
+        for storytag in soup.select(selector):
+            work = re.match(r'(?:/collections/[^/]+)?/works/([0-9]+)(?:[/?#]|$)',storytag['href'])
+            if work:
+                self.story.setMetadata('storyId',work.group(1))
+                self._setURL('https://' + self.getSiteDomain() + '/works/'+work.group(1))
+                break
 
         titletag = soup.select_one('h2.title.heading, h4.heading a:first-child')
         # logger.debug(f'{titletag=}')
@@ -687,7 +688,7 @@ class BaseOTWAdapter(BaseSiteAdapter):
         def do_stories_loop(soup):
             for story in soup.select('ul.series > li.work'):
                 self.reset_story()
-                self.set_story_metadata(story)
+                self.set_story_metadata(story,series_entry=True)
                 storydata.append(self.story.metadata)
                 urllist.append(self.story.getMetadataRaw('storyUrl'))
 
